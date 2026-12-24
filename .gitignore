@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.dylib
+*.so
+*.o
+qwen38_manifest.bin
+.venv/
+.DS_Store
