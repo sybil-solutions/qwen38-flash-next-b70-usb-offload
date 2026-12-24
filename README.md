@@ -41,7 +41,7 @@ python3 serve_b70.py \
   --model-dir /path/to/Qwen3.8-Flash-Next-exl3 \
   --b70-dir "$(pwd)" \
   --b70-experts -1 \
-  --ram-slots 3800 \
+  --ram-slots 4100 \
   --max-ctx 131072 \
   --mtp-k 3 \
   --reasoning-effort low \

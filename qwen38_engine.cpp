@@ -273,7 +273,7 @@ struct RamLru {
     slot_hits[best_s] = init_hits;
     key_to_slot[gid] = best_s;
     if (init_hits > 0) touch(best_s);
-    else               move_to_probation(best_s, 384);
+    else               move_to_probation(best_s, std::max(384, n_slots / 3));
     return best_s;
   }
 
@@ -3673,9 +3673,9 @@ struct Qwen38Engine {
       const size_t xport_stride = use_x4 ? 1440ULL : 2720ULL;
       B70Kernel *k_xpack   = use_x4 ? k_pf_x4_pack         : k_pf_x8_pack;
       B70Kernel *k_xunpack = use_x4 ? k_pf_x4_unpack_apply : k_pf_x8_unpack_apply;
-      int amx_pct = (T >= 24000) ? 32 : 27;
-      if (const char *ae = getenv("B70_PF_AMX_PCT")) { amx_pct = std::clamp(atoi(ae), 0, 100); }
-      const bool use_amx = amx_inited && (amx_pct > 0) && (T >= 1024);
+      int amx_pct_x10 = (T >= 24000) ? 330 : 270;
+      if (const char *ae = getenv("B70_PF_AMX_PCT")) { amx_pct_x10 = std::clamp(atoi(ae), 0, 100) * 10; }
+      const bool use_amx = amx_inited && (amx_pct_x10 > 0) && (T >= 1024);
       const bool use_moe64 = (k_es_dpas_m_gu64 != nullptr) && (T >= 1024);
       const bool subprof = (getenv("B70_PF_SUBPROF") != nullptr && getenv("B70_PF_SUBPROF")[0] != '0');
       const char *ovle = getenv("B70_PF_OVL_H2D");
@@ -4525,17 +4525,12 @@ struct Qwen38Engine {
         const uint8_t *x_slice = host_x_q8.data()      + (size_t)s_off * xport_stride;
         uint8_t       *y_slice = host_y_cold_q8.data() + (size_t)s_off * xport_stride;
         if (exl3m_k4_pf_begin(metal, x_slice, s_len, xport_mode) != 0) return -1;
-        const uint16_t *x_shared = nullptr;
-        if (use_amx) {
-          amx_pf.begin_layer(s_len);
-          if (exl3m_k4_pf_wait_begin(metal, &out_mtl_gpu) != 0) return -1;
-          x_shared = exl3m_k4_pf_x_ptr(metal);
-        }
+        if (use_amx) amx_pf.begin_layer(s_len);
         int64_t amx_pairs_tot = 0, mtl_pairs_tot = 0;
         auto pick_amx = [&](int R) -> bool {
           if (!use_amx) return false;
-          if (amx_pct >= 100) { amx_pairs_tot += R; return true; }
-          if (amx_pairs_tot * (100 - amx_pct) <= mtl_pairs_tot * amx_pct) {
+          if (amx_pct_x10 >= 1000) { amx_pairs_tot += R; return true; }
+          if (amx_pairs_tot * (1000 - amx_pct_x10) <= mtl_pairs_tot * amx_pct_x10) {
             amx_pairs_tot += R; return true;
           }
           mtl_pairs_tot += R; return false;
@@ -4560,11 +4555,14 @@ struct Qwen38Engine {
           return 0;
         };
 
-        // 1. Submit ALL immediately resident cold experts (RAM LRU + already-prefetched R[l & 1]) in ONE shot at t=0!
+        // 1. Pre-build resident cold batch WHILE Metal runs pf_begin (overlaps CPU vector build with Metal unpack!)
+        const uint16_t *x_shared = nullptr;
         {
-          std::vector<const void *> uptrs;
-          std::vector<int32_t> pu, pr; std::vector<float> pw;
-          std::vector<Exl3AmxK4Pf::BatchJob> amx_j;
+          size_t est_pairs = (size_t)(sc.n_ram_pairs + sc.n_nvme_pairs);
+          std::vector<const void *> uptrs; uptrs.reserve(N_EXPERT);
+          std::vector<int32_t> pu, pr; pu.reserve(est_pairs); pr.reserve(est_pairs);
+          std::vector<float> pw; pw.reserve(est_pairs);
+          std::vector<Exl3AmxK4Pf::BatchJob> amx_j; amx_j.reserve(N_EXPERT);
           for (int e = 0; e < N_EXPERT; ++e) {
             if (!sc.ram_by_e[e].empty()) {
               int sl = lru.contains(l * N_EXPERT + e);
@@ -4585,6 +4583,10 @@ struct Qwen38Engine {
                 for (auto &[tok, w] : sc.nvme_by_e[e]) { pu.push_back(u); pr.push_back((int32_t)tok); pw.push_back(w); }
               }
             }
+          }
+          if (use_amx) {
+            if (exl3m_k4_pf_wait_begin(metal, &out_mtl_gpu) != 0) return -1;
+            x_shared = exl3m_k4_pf_x_ptr(metal);
           }
           int used_ts = -1;
           int rc = submit_mtl(uptrs, pu, pr, pw, used_ts);

@@ -417,6 +417,10 @@ struct Exl3AmxK4Pf {
 
   void submit_async(const uint16_t *x_f16, std::vector<BatchJob> &&jobs, int tag = -1) {
     if (jobs.empty()) return;
+    // LPT (Longest Processing Time First): schedule largest experts first to eliminate multi-thread straggler tails!
+    if (jobs.size() > 1) {
+      std::sort(jobs.begin(), jobs.end(), [](const BatchJob &a, const BatchJob &c) { return a.R > c.R; });
+    }
     auto b = std::make_shared<PendingBatch>();
     b->x_f16 = x_f16;
     b->jobs  = std::move(jobs);
