@@ -744,9 +744,9 @@ struct Qwen38Engine {
   std::vector<uint64_t>    router_tot_counts;
   uint64_t                 b70_lru_tick   = 0;
   uint64_t                 b70_promotions = 0;
-  int                      promo_thresh   = 8;
+  int                      promo_thresh   = 16;
   int                      promo_max_step = 1;
-  int                      promo_pin_pct  = 85; // pin top 85% of each layer's initial B70 experts so 128K prefill NEVER regresses!
+  int                      promo_pin_pct  = 90; // pin top 90% of each layer's initial B70 experts so 128K prefill NEVER regresses!
   int n_b70_experts = 0;
   int n_ram_slots   = 0;
 
@@ -1735,7 +1735,7 @@ struct Qwen38Engine {
         if (!used[gid]) { used[gid] = 1; placement.push_back(gid); layer_b70_cnt[wl]++; }
       }
     }
-    int qsa_cap = 64;
+    int qsa_cap = 112;
     if (const char *qce = getenv("B70_QSA_CAP")) qsa_cap = std::clamp(atoi(qce), 0, N_EXPERT);
     std::vector<int> deferred_qsa;
     deferred_qsa.reserve(4096);
