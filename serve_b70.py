@@ -883,7 +883,7 @@ def main():
     ap.add_argument("--model-dir", default="/Users/sero/models/qwen38fn")
     ap.add_argument("--b70-dir", default="/Users/sero/b70-qwen")
     ap.add_argument("--b70-experts", type=int, default=-1)
-    ap.add_argument("--ram-slots", type=int, default=4100)
+    ap.add_argument("--ram-slots", type=int, default=3800)
     ap.add_argument("--max-ctx", type=int, default=131072)
     ap.add_argument("--whole-layers", type=int, default=0)
     ap.add_argument("--mtp-k", type=int, default=3)
