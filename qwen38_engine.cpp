@@ -676,7 +676,7 @@ struct Qwen38Engine {
     bool active = false;
   };
   SlotState slots[MAX_SLOTS];
-  int  pf_t_max = 37248;
+  int  pf_t_max = 35840;
   // Persistent host prefill scratch buffers (eliminates per-group zero-init page faults!)
   std::vector<uint16_t> pf_host_ple_f16;
   std::vector<std::array<int64_t, 3>> pf_ple_s012;
@@ -1735,7 +1735,7 @@ struct Qwen38Engine {
         if (!used[gid]) { used[gid] = 1; placement.push_back(gid); layer_b70_cnt[wl]++; }
       }
     }
-    int qsa_cap = 96;
+    int qsa_cap = 64;
     if (const char *qce = getenv("B70_QSA_CAP")) qsa_cap = std::clamp(atoi(qce), 0, N_EXPERT);
     std::vector<int> deferred_qsa;
     deferred_qsa.reserve(4096);
